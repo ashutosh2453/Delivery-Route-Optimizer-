@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Floyd Warshall Algorithm Visualizer</title>
+    <style>
+        :root {
+            --bg-color: #0a0e17;
+            --surface-color: #111827;
+            --surface-color-light: #1f2937;
+            --primary-accent: #3b82f6;
+            --primary-hover: #2563eb;
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+            --border-color: #374151;
+            --highlight: #10b981;
+            --inf-color: #ef4444;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            line-height: 1.6;
+            padding: 2rem;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 2rem;
+            padding-bottom: 2rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        h1 {
+            color: var(--primary-accent);
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+        }
+
+        p.scenario {
+            color: var(--text-muted);
+            font-size: 1.1rem;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .panels {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 2rem;
+            margin-top: 2rem;
+        }
+
+        @media(min-width: 768px) {
+            .panels {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+
+        .panel {
+            background-color: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06);
+        }
+
+        .panel h2 {
+            font-size: 1.25rem;
+            margin-bottom: 1rem;
+            color: var(--text-main);
+        }
+
+        .controls {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        label {
+            color: var(--text-muted);
+        }
+
+        input[type="number"] {
+            background-color: var(--surface-color-light);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 0.5rem;
+            border-radius: 6px;
+            width: 80px;
+            outline: none;
+            text-align: center;
+        }
+
+        input[type="number"]:focus {
+            border-color: var(--primary-accent);
+        }
+
+        button {
+            background-color: var(--primary-accent);
+            color: white;
+            border: none;
+            padding: 0.6rem 1.2rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background-color 0.2s;
+        }
+
+        button:hover {
+            background-color: var(--primary-hover);
+        }
+
+        button.secondary {
+            background-color: transparent;
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+        }
+
+        button.secondary:hover {
+            background-color: var(--surface-color-light);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .matrix-container {
+            overflow-x: auto;
+            margin-bottom: 1.5rem;
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 100%;
+        }
+
+        th, td {
+            border: 1px solid var(--border-color);
+            padding: 0;
+            text-align: center;
+            width: 50px;
+            height: 50px;
+        }
+
+        th {
+            background-color: var(--surface-color-light);
+            color: var(--text-muted);
+            padding: 0.5rem;
+            font-size: 0.9rem;
+        }
+
+        td input {
+            width: 100%;
+            height: 100%;
+            border: none;
+            background: transparent;
+            color: var(--text-main);
+            text-align: center;
+            font-size: 1rem;
+            outline: none;
+        }
+
+        td input:focus {
+            background-color: var(--surface-color-light);
+        }
+        
+        .output-cell {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            font-size: 1rem;
+            transition: color 0.3s, background-color 0.3s;
+        }
+
+        .updated {
+            color: var(--highlight);
+            font-weight: bold;
+            background-color: rgba(16, 185, 129, 0.1);
+        }
+
+        .inf {
+            color: var(--inf-color);
+        }
+        
+        .zero {
+            color: var(--text-muted);
+        }
+
+        .step-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 1.5rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid var(--border-color);
+        }
+        
+        .step-info {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            text-align: center;
+            flex-grow: 1;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Floyd Warshall Visualizer</h1>
+            <p class="scenario">
+                <strong>Scenario:</strong> Consider a global network of servers where each connection has latency (ms). 
+                The system must find the shortest communication path between every pair of servers. 
+                This is an all-pairs shortest path problem solved using the Floyd Warshall algorithm (Time Complexity: O(n³)).
+            </p>
+        </header>
+
+        <div class="controls">
+            <label for="nodeCount">Servers (Nodes):</label>
+            <input type="number" id="nodeCount" min="2" max="10" value="4">
+            <button id="generateBtn" class="secondary">Regenerate Grid</button>
+            <button id="resetBtn" class="secondary">Reset</button>
+            <button id="runBtn">Run Algorithm</button>
+        </div>
+
+        <div class="panels">
+            <div class="panel">
+                <h2>Input: Network Latency Matrix</h2>
+                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">
+                    Enter the direct latency between servers. Use 'INF' for no direct connection. Diagonal is 0.
+                </p>
+                <div class="matrix-container">
+                    <table id="inputMatrix">
+                        <!-- Generated by JS -->
+                    </table>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>Output: Optimized Routing Matrix</h2>
+                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">
+                    Displays shortest path latencies. Green highlights show where a shorter path was discovered during computation.
+                </p>
+                <div class="matrix-container">
+                    <table id="outputMatrix">
+                        <!-- Generated by JS -->
+                    </table>
+                </div>
+                
+                <div class="step-controls" style="display: none;" id="stepControls">
+                    <button id="prevStepBtn" class="secondary" disabled>&laquo; Prev</button>
+                    <div class="step-info" id="stepInfo">Initial State</div>
+                    <button id="nextStepBtn" class="secondary">Next &raquo;</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const DOM = {
+            nodeCount: document.getElementById('nodeCount'),
+            generateBtn: document.getElementById('generateBtn'),
+            resetBtn: document.getElementById('resetBtn'),
+            runBtn: document.getElementById('runBtn'),
+            inputMatrix: document.getElementById('inputMatrix'),
+            outputMatrix: document.getElementById('outputMatrix'),
+            stepControls: document.getElementById('stepControls'),
+            prevStepBtn: document.getElementById('prevStepBtn'),
+            nextStepBtn: document.getElementById('nextStepBtn'),
+            stepInfo: document.getElementById('stepInfo')
+        };
+
+        const defaultMatrix = [
+            [0, 5, "INF", 10],
+            ["INF", 0, 3, "INF"],
+            ["INF", "INF", 0, 1],
+            ["INF", "INF", "INF", 0]
+        ];
+
+        let state = {
+            n: 4,
+            steps: [],
+            currentStepIndex: 0
+        };
+
+        function init() {
+            generateInputMatrix(state.n, true);
+            generateOutputMatrix(state.n);
+            
+            DOM.generateBtn.addEventListener('click', () => {
+                const n = parseInt(DOM.nodeCount.value);
+                if (n >= 2 && n <= 10) {
+                    state.n = n;
+                    generateInputMatrix(n, false);
+                    generateOutputMatrix(n);
+                    resetOutput();
+                }
+            });
+
+            DOM.resetBtn.addEventListener('click', () => {
+                DOM.nodeCount.value = 4;
+                state.n = 4;
+                generateInputMatrix(4, true);
+                generateOutputMatrix(4);
+                resetOutput();
+            });
+
+            DOM.runBtn.addEventListener('click', runAlgorithm);
+            
+            DOM.prevStepBtn.addEventListener('click', () => showStep(state.currentStepIndex - 1));
+            DOM.nextStepBtn.addEventListener('click', () => showStep(state.currentStepIndex + 1));
+        }
+
+        function generateInputMatrix(n, useDefault = false) {
+            let html = '<tr><th>Server</th>';
+            for (let i = 0; i < n; i++) {
+                html += `<th>S${i}</th>`;
+            }
+            html += '</tr>';
+
+            for (let i = 0; i < n; i++) {
+                html += `<tr><th>S${i}</th>`;
+                for (let j = 0; j < n; j++) {
+                    let val = i === j ? 0 : "INF";
+                    if (useDefault && i < defaultMatrix.length && j < defaultMatrix[i].length) {
+                        val = defaultMatrix[i][j];
+                    }
+                    const readOnly = i === j ? 'readonly' : '';
+                    html += `<td><input type="text" id="in_${i}_${j}" value="${val}" ${readOnly} onchange="validateInput(this)"></td>`;
+                }
+                html += '</tr>';
+            }
+            DOM.inputMatrix.innerHTML = html;
+        }
+
+        function generateOutputMatrix(n) {
+            let html = '<tr><th>Server</th>';
+            for (let i = 0; i < n; i++) {
+                html += `<th>S${i}</th>`;
+            }
+            html += '</tr>';
+
+            for (let i = 0; i < n; i++) {
+                html += `<tr><th>S${i}</th>`;
+                for (let j = 0; j < n; j++) {
+                    html += `<td><div class="output-cell" id="out_${i}_${j}">-</div></td>`;
+                }
+                html += '</tr>';
+            }
+            DOM.outputMatrix.innerHTML = html;
+        }
+
+        window.validateInput = function(elem) {
+            let val = elem.value.trim().toUpperCase();
+            if (val !== "INF" && isNaN(parseFloat(val))) {
+                elem.value = "INF";
+            } else if (!isNaN(parseFloat(val))) {
+                elem.value = parseFloat(val);
+            }
+        };
+
+        function resetOutput() {
+            DOM.stepControls.style.display = 'none';
+            state.steps = [];
+            state.currentStepIndex = 0;
+            for (let i = 0; i < state.n; i++) {
+                for (let j = 0; j < state.n; j++) {
+                    const cell = document.getElementById(`out_${i}_${j}`);
+                    if (cell) {
+                        cell.textContent = '-';
+                        cell.className = 'output-cell';
+                    }
+                }
+            }
+        }
+
+        async function runAlgorithm() {
+            resetOutput();
+            const matrix = [];
+            for (let i = 0; i < state.n; i++) {
+                const row = [];
+                for (let j = 0; j < state.n; j++) {
+                    row.push(document.getElementById(`in_${i}_${j}`).value);
+                }
+                matrix.push(row);
+            }
+
+            try {
+                DOM.runBtn.disabled = true;
+                DOM.runBtn.textContent = 'Computing...';
+                
+                const response = await fetch('/calculate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ matrix })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Network response was not ok');
+                }
+
+                const data = await response.json();
+                state.steps = data.steps;
+                
+                DOM.stepControls.style.display = 'flex';
+                showStep(state.steps.length - 1); // Show final step immediately
+                
+            } catch (err) {
+                console.error("Error running algorithm:", err);
+                alert("Failed to run algorithm. Ensure backend is running.");
+            } finally {
+                DOM.runBtn.disabled = false;
+                DOM.runBtn.textContent = 'Run Algorithm';
+            }
+        }
+
+        function showStep(index) {
+            if (index < 0 || index >= state.steps.length) return;
+            
+            state.currentStepIndex = index;
+            const currentMatrix = state.steps[index].matrix;
+            const previousMatrix = index > 0 ? state.steps[index - 1].matrix : null;
+            const k = state.steps[index].k;
+
+            for (let i = 0; i < state.n; i++) {
+                for (let j = 0; j < state.n; j++) {
+                    const cell = document.getElementById(`out_${i}_${j}`);
+                    const val = currentMatrix[i][j];
+                    
+                    cell.textContent = val;
+                    cell.className = 'output-cell';
+                    
+                    if (val === "INF") {
+                        cell.classList.add('inf');
+                    } else if (val === 0 || val === "0") {
+                        cell.classList.add('zero');
+                    }
+                    
+                    // Highlight if changed from previous step
+                    if (previousMatrix && previousMatrix[i][j] !== val) {
+                        cell.classList.add('updated');
+                    }
+                }
+            }
+
+            // Update UI controls
+            DOM.prevStepBtn.disabled = index === 0;
+            DOM.nextStepBtn.disabled = index === state.steps.length - 1;
+            
+            if (k === -1) {
+                DOM.stepInfo.textContent = "Initial State Matrix";
+            } else if (index === state.steps.length - 1) {
+                DOM.stepInfo.textContent = "Final Optimized Matrix (All-Pairs Shortest Paths)";
+            } else {
+                DOM.stepInfo.textContent = `Intermediate Step (via Server S${k})`;
+            }
+        }
+
+        // Run setup
+        init();
+    </script>
+</body>
+</html>

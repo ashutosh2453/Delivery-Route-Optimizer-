@@ -1,0 +1,168 @@
+/* CSS Variables for quick theming and consistency */
+:root {
+    --primary: #2980b9;
+    --primary-hover: #1c5982;
+    --secondary: #e74c3c;
+    --secondary-hover: #c0392b;
+    --background: #ecf0f1;
+    --text: #2c3e50;
+    --card-bg: #fff;
+    --border: #bdc3c7;
+}
+
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    margin: 0;
+    padding: 0;
+    background-color: var(--background);
+    color: var(--text);
+}
+
+.container {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 20px;
+}
+
+header h1 {
+    text-align: center;
+    color: var(--primary);
+    margin-bottom: 30px;
+    font-weight: 600;
+}
+
+main {
+    display: flex;
+    gap: 20px;
+    flex-direction: column;
+}
+
+/* On larger screens, the controls and map sit side by side */
+@media (min-width: 768px) {
+    main {
+        flex-direction: row;
+    }
+}
+
+.controls {
+    flex: 1;
+    background: var(--card-bg);
+    padding: 25px;
+    border-radius: 8px;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.controls p {
+    margin-top: 0;
+    color: #7f8c8d;
+    font-size: 0.95em;
+    line-height: 1.5;
+}
+
+.info-box {
+    background-color: #e8f4f8;
+    border-left: 4px solid var(--primary);
+    padding: 12px 15px;
+    font-size: 0.9em;
+    color: var(--text);
+    border-radius: 4px;
+    line-height: 1.4;
+}
+
+.actions {
+    display: flex;
+    gap: 10px;
+    flex-direction: column;
+}
+
+button {
+    background-color: var(--primary);
+    color: white;
+    border: none;
+    padding: 12px 15px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 16px;
+    font-weight: 500;
+    transition: background-color 0.2s, transform 0.1s;
+}
+
+button:hover:not(:disabled) {
+    background-color: var(--primary-hover);
+}
+
+button:active:not(:disabled) {
+    transform: scale(0.98);
+}
+
+button:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+}
+
+button.secondary {
+    background-color: var(--secondary);
+}
+
+button.secondary:hover {
+    background-color: var(--secondary-hover);
+}
+
+.results {
+    margin-top: 5px;
+    padding: 20px;
+    background-color: #f1f8fc;
+    border-left: 5px solid #27ae60;
+    border-radius: 4px;
+}
+
+.results h3 {
+    margin-top: 0;
+    margin-bottom: 15px;
+    font-size: 1.2em;
+    color: #27ae60;
+}
+
+.results p {
+    margin: 5px 0;
+    font-size: 1em;
+    color: var(--text);
+}
+
+#route-order {
+    font-weight: bold;
+    color: var(--primary);
+    word-wrap: break-word;
+}
+
+#map {
+    flex: 2;
+    height: 600px;
+    border-radius: 8px;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+    z-index: 1; /* Maps have their own stacking context */
+}
+
+/* Custom Marker Styling */
+.custom-div-icon {
+    background: transparent;
+    border: none;
+}
+
+.marker-label {
+    background-color: var(--primary);
+    color: white;
+    border-radius: 50%;
+    width: 24px;
+    height: 24px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-weight: bold;
+    font-size: 12px;
+    border: 2px solid white;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+}
