@@ -1,102 +1,105 @@
-import urllib.request
+"""Delivery tour planning (travelling salesman) over a distance matrix.
+
+The matrix can come from Floyd–Warshall (shortest paths between all stops) or from
+the OSRM road-distance API. Both solvers start and end at node 0 (the warehouse).
+"""
+
+from __future__ import annotations
+
 import json
+import math
+import urllib.request
+
+INF = math.inf
+EXACT_LIMIT = 10  # branch and bound explores O(n!) tours in the worst case
+
 
 def get_osrm_distance_matrix(points):
-    """
-    Fetch walking/driving distances between all pairs of points using the OSRM Table API.
-    Returns a matrix where matrix[i][j] is the distance from points[i] to points[j] in meters.
-    """
-    coords = ";".join([f"{p['lng']},{p['lat']}" for p in points])
-    url = f"http://router.project-osrm.org/table/v1/driving/{coords}?annotations=distance"
-    
-    req = urllib.request.Request(url, headers={'User-Agent': 'DeliveryOptimizer/1.0'})
+    """Road distances (metres) between all pairs of {lat, lng} points via the public OSRM Table API."""
+    coords = ";".join(f"{p['lng']},{p['lat']}" for p in points)
+    url = f"https://router.project-osrm.org/table/v1/driving/{coords}?annotations=distance"
+    req = urllib.request.Request(url, headers={"User-Agent": "DeliveryOptimizer/1.1"})
     with urllib.request.urlopen(req, timeout=15) as response:
-        data = json.loads(response.read().decode('utf-8'))
-        
+        data = json.loads(response.read().decode("utf-8"))
     if data.get("code") != "Ok":
-        raise Exception("Failed to fetch distance matrix from OSRM. Ensure coordinates are valid.")
-        
-    return data["distances"]
+        raise RuntimeError("Failed to fetch distance matrix from OSRM. Ensure coordinates are valid.")
+    return [[INF if d is None else d for d in row] for row in data["distances"]]
 
-def compute_distances(points):
-    return get_osrm_distance_matrix(points)
 
-def greedy_tsp(points):
-    """
-    Greedy / Nearest Neighbor algorithm for TSP. Always picks the closest
-    unvisited node based on the OSRM true road distance matrix.
-    """
-    if not points:
-        return [], 0
-    if len(points) == 1:
-        return [0], 0
-    
-    dist = compute_distances(points)
-    n = len(points)
-    
+def _tour_length(dist, tour):
+    return sum(dist[a][b] for a, b in zip(tour, tour[1:]))
+
+
+def greedy_tsp(dist):
+    """Nearest-neighbour heuristic. Returns (tour, length); length is INF if the tour is impossible."""
+    n = len(dist)
+    if n == 0:
+        return [], 0.0
+    if n == 1:
+        return [0, 0], 0.0
     unvisited = set(range(1, n))
-    current = 0 # Warehouse
-    path = [0]
-    total_dist = 0.0
-    
+    tour = [0]
     while unvisited:
-        # Find next unvisited node with minimal road distance
-        next_node = min(unvisited, key=lambda x: dist[current][x])
-        total_dist += dist[current][next_node]
-        path.append(next_node)
-        unvisited.remove(next_node)
-        current = next_node
-        
-    # Return to warehouse
-    total_dist += dist[current][0]
-    path.append(0)
-    
-    return path, total_dist
+        cur = tour[-1]
+        nxt = min(unvisited, key=lambda x: (dist[cur][x], x))
+        tour.append(nxt)
+        unvisited.remove(nxt)
+    tour.append(0)
+    return tour, _tour_length(dist, tour)
 
-def branch_and_bound_tsp(points):
+
+def branch_and_bound_tsp(dist):
+    """Exact shortest tour via depth-first branch and bound.
+
+    The bound is the partial length plus, for every node still to be left, the cheapest
+    edge out of it: a valid lower bound that prunes far more than partial length alone.
+    The greedy tour seeds the incumbent so pruning starts immediately.
     """
-    Branch and Bound (DFS) algorithm for TSP. Finds the guaranteed shortest
-    possible real-road route. Because it calculates all permutations, 
-    we limit its use to 8 points.
-    """
-    if not points:
-        return [], 0
-    if len(points) == 1:
-        return [0], 0
-        
-    dist = compute_distances(points)
-    n = len(points)
-    
-    best_path = None
-    min_dist = float('inf')
-    
-    def dfs(current, visited, current_path, current_dist):
-        nonlocal best_path, min_dist
-        
-        # Base case
-        if len(visited) == n:
-            final_dist = current_dist + dist[current][0]
-            if final_dist < min_dist:
-                min_dist = final_dist
-                # Keep a copy of current_path
-                best_path = list(current_path) + [0]
+    n = len(dist)
+    if n == 0:
+        return [], 0.0
+    if n == 1:
+        return [0, 0], 0.0
+    if n > EXACT_LIMIT:
+        raise ValueError(f"exact search is limited to {EXACT_LIMIT} nodes; use greedy_tsp")
+
+    min_out = [min((dist[i][j] for j in range(n) if j != i), default=INF) for i in range(n)]
+    best_tour, best_len = greedy_tsp(dist)
+    if best_len == INF:
+        best_tour = None
+
+    path = [0]
+    visited = [False] * n
+    visited[0] = True
+
+    def dfs(cur, length, remaining_bound):
+        nonlocal best_tour, best_len
+        if len(path) == n:
+            total = length + dist[cur][0]
+            if total < best_len:
+                best_len, best_tour = total, path + [0]
             return
-            
-        for next_node in range(n):
-            if next_node not in visited:
-                next_dist = current_dist + dist[current][next_node]
-                
-                # Prune branch
-                if next_dist < min_dist:
-                    visited.add(next_node)
-                    current_path.append(next_node)
-                    
-                    dfs(next_node, visited, current_path, next_dist)
-                    
-                    # Backtrack
-                    current_path.pop()
-                    visited.remove(next_node)
-                    
-    dfs(0, {0}, [0], 0.0)
-    
-    return best_path, min_dist
+        for nxt in sorted(range(n), key=lambda x: dist[cur][x]):
+            if visited[nxt] or dist[cur][nxt] == INF:
+                continue
+            new_len = length + dist[cur][nxt]
+            bound = new_len + remaining_bound - min_out[cur]
+            if bound >= best_len:
+                continue
+            visited[nxt] = True
+            path.append(nxt)
+            dfs(nxt, new_len, remaining_bound - min_out[cur])
+            path.pop()
+            visited[nxt] = False
+
+    dfs(0, 0.0, sum(min_out))
+    return (best_tour, best_len) if best_tour else (None, INF)
+
+
+def plan_tour(dist):
+    """Exact tour for small instances, nearest-neighbour otherwise."""
+    if len(dist) <= EXACT_LIMIT:
+        tour, length = branch_and_bound_tsp(dist)
+        return tour, length, "branch-and-bound (optimal)"
+    tour, length = greedy_tsp(dist)
+    return tour, length, "nearest-neighbour (heuristic)"

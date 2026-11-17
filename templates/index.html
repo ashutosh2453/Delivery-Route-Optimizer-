@@ -222,6 +222,20 @@
             text-align: center;
             flex-grow: 1;
         }
+
+        .output-cell { cursor: pointer; }
+        .output-cell.selected { outline: 2px solid var(--highlight); outline-offset: -2px; }
+
+        .result-box {
+            margin-top: 1rem;
+            padding: 0.75rem 1rem;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            font-size: 0.95rem;
+            line-height: 1.5;
+        }
+        .result-box.error { border-color: var(--inf-color); color: var(--inf-color); }
+        .result-box .route { font-weight: 600; color: var(--highlight); }
     </style>
 </head>
 <body>
@@ -272,6 +286,10 @@
                     <div class="step-info" id="stepInfo">Initial State</div>
                     <button id="nextStepBtn" class="secondary">Next &raquo;</button>
                 </div>
+
+                <div class="result-box" id="messageBox" style="display: none;" role="status"></div>
+                <div class="result-box" id="pathBox" style="display: none;"></div>
+                <div class="result-box" id="tourBox" style="display: none;"></div>
             </div>
         </div>
     </div>
@@ -287,8 +305,57 @@
             stepControls: document.getElementById('stepControls'),
             prevStepBtn: document.getElementById('prevStepBtn'),
             nextStepBtn: document.getElementById('nextStepBtn'),
-            stepInfo: document.getElementById('stepInfo')
+            stepInfo: document.getElementById('stepInfo'),
+            messageBox: document.getElementById('messageBox'),
+            pathBox: document.getElementById('pathBox'),
+            tourBox: document.getElementById('tourBox')
         };
+
+        let result = null; // last successful /calculate response
+
+        const route = (nodes) => nodes.map(n => `S${n}`).join(' → ');
+
+        function showMessage(text, isError) {
+            DOM.messageBox.textContent = text;
+            DOM.messageBox.className = 'result-box' + (isError ? ' error' : '');
+            DOM.messageBox.style.display = text ? 'block' : 'none';
+        }
+
+        function showPath(i, j) {
+            document.querySelectorAll('.output-cell.selected').forEach(c => c.classList.remove('selected'));
+            document.getElementById(`out_${i}_${j}`)?.classList.add('selected');
+            const path = result && result.paths ? result.paths[i][j] : null;
+            const dist = result ? result.final_matrix[i][j] : null;
+            DOM.pathBox.style.display = 'block';
+            DOM.pathBox.textContent = '';
+            const label = document.createElement('div');
+            label.textContent = `Shortest route S${i} → S${j}: `;
+            const span = document.createElement('span');
+            span.className = 'route';
+            span.textContent = path ? `${route(path)} (latency ${dist} ms)` : 'unreachable';
+            label.appendChild(span);
+            DOM.pathBox.appendChild(label);
+        }
+
+        function showTour(tour) {
+            DOM.tourBox.style.display = 'block';
+            DOM.tourBox.textContent = '';
+            if (!tour) {
+                DOM.tourBox.textContent = 'No delivery tour exists: some server cannot be reached from S0, or cannot get back to S0.';
+                return;
+            }
+            const head = document.createElement('div');
+            head.innerHTML = '<strong>Best tour from S0 visiting every server</strong> ';
+            const span = document.createElement('span');
+            span.className = 'route';
+            span.textContent = `${route(tour.order)}: total ${tour.length} ms`;
+            head.appendChild(span);
+            const meta = document.createElement('div');
+            meta.style.color = 'var(--text-muted)';
+            meta.style.fontSize = '0.85rem';
+            meta.textContent = `Solver: ${tour.method}. Actual hops: ` + tour.legs.map(route).join(' | ');
+            DOM.tourBox.append(head, meta);
+        }
 
         const defaultMatrix = [
             [0, 5, "INF", 10],
@@ -327,6 +394,13 @@
 
             DOM.runBtn.addEventListener('click', runAlgorithm);
             
+            DOM.outputMatrix.addEventListener('click', (e) => {
+                const cell = e.target.closest('.output-cell');
+                if (!cell || !result) return;
+                const [, i, j] = cell.id.split('_').map(Number);
+                showPath(i, j);
+            });
+
             DOM.prevStepBtn.addEventListener('click', () => showStep(state.currentStepIndex - 1));
             DOM.nextStepBtn.addEventListener('click', () => showStep(state.currentStepIndex + 1));
         }
@@ -381,6 +455,10 @@
 
         function resetOutput() {
             DOM.stepControls.style.display = 'none';
+            result = null;
+            showMessage('', false);
+            DOM.pathBox.style.display = 'none';
+            DOM.tourBox.style.display = 'none';
             state.steps = [];
             state.currentStepIndex = 0;
             for (let i = 0; i < state.n; i++) {
@@ -415,19 +493,27 @@
                     body: JSON.stringify({ matrix })
                 });
 
+                const data = await response.json().catch(() => ({}));
                 if (!response.ok) {
-                    throw new Error('Network response was not ok');
+                    throw new Error(data.error || `Server returned ${response.status}`);
                 }
 
-                const data = await response.json();
+                result = data;
                 state.steps = data.steps;
-                
+
                 DOM.stepControls.style.display = 'flex';
                 showStep(state.steps.length - 1); // Show final step immediately
-                
+
+                if (data.negative_cycle && data.negative_cycle.length) {
+                    showMessage(`Negative cycle through ${data.negative_cycle.map(n => 'S' + n).join(', ')}: shortest paths are undefined.`, true);
+                } else {
+                    showMessage('Click any cell in the output matrix to see its route.', false);
+                    showTour(data.tour);
+                }
+
             } catch (err) {
                 console.error("Error running algorithm:", err);
-                alert("Failed to run algorithm. Ensure backend is running.");
+                showMessage(err instanceof TypeError ? 'Could not reach the server. Is the backend running?' : err.message, true);
             } finally {
                 DOM.runBtn.disabled = false;
                 DOM.runBtn.textContent = 'Run Algorithm';
